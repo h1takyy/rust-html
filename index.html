@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RUST: Пустошь — онлайн-шутер на выживание</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  :root {
+    --bg: #0d0b08;
+    --bg-2: #1a1410;
+    --rust: #c8551f;
+    --rust-bright: #e67e22;
+    --sand: #e8dcc0;
+    --muted: #8a7a60;
+    --red: #d63031;
+    --blue: #2d6cdf;
+    --border: #3a2e20;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Courier New', Consolas, monospace;
+    background: var(--bg);
+    color: var(--sand);
+    line-height: 1.6;
+    overflow-x: hidden;
+    cursor: none;
+    background-image: 
+      radial-gradient(circle at 20% 30%, rgba(200, 85, 31, 0.08) 0%, transparent 50%),
+      radial-gradient(circle at 80% 70%, rgba(230, 126, 34, 0.05) 0%, transparent 50%);
+  }
+
+  /* Движущиеся градиенты фона */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.04;
+    z-index: 1;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: noiseShift 8s steps(4) infinite;
+  }
+
+  @keyframes noiseShift {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-20px, 10px); }
+    50% { transform: translate(15px, -15px); }
+    75% { transform: translate(-10px, -20px); }
+    100% { transform: translate(0, 0); }
+  }
+
+  /* Курсор-фонарик */
+  .cursor-glow {
+    position: fixed;
+    width: 500px;
+    height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(230, 126, 34, 0.08) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.3s;
+    mix-blend-mode: screen;
+  }
+  .cursor-dot {
+    position: fixed;
+    width: 6px;
+    height: 6px;
+    background: var(--rust-bright);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px var(--rust-bright);
+  }
+
+  /* Canvas для пыли */
+  #dust {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0.6;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+    position: relative;
+    z-index: 4;
+  }
+
+  /* Прогресс-бар прокрутки */
+  .scroll-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: linear-gradient(90deg, var(--rust), var(--rust-bright));
+    z-index: 200;
+    transition: width 0.1s;
+    box-shadow: 0 0 10px var(--rust-bright);
+  }
+
+  /* Шапка */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(13, 11, 8, 0.9);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+  }
+
+  .logo {
+    font-size: 22px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    color: var(--sand);
+    position: relative;
+  }
+  .logo span { color: var(--rust-bright); }
+  .logo::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: var(--rust-bright);
+    transition: width 0.3s;
+  }
+  .logo:hover::after { width: 100%; }
+
+  .nav-links {
+    display: flex;
+    gap: 28px;
+    list-style: none;
+  }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: color 0.2s;
+    position: relative;
+  }
+  .nav-links a::before {
+    content: '>';
+    position: absolute;
+    left: -14px;
+    opacity: 0;
+    color: var(--rust-bright);
+    transition: all 0.2s;
+  }
+  .nav-links a:hover { color: var(--rust-bright); }
+  .nav-links a:hover::before { opacity: 1; left: -12px; }
+
+  .btn {
+    display: inline-block;
+    padding: 12px 28px;
+    background: var(--rust);
+    color: var(--sand);
+    text-decoration: none;
+    border: 2px solid var(--rust);
+    font-family: inherit;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-size: 14px;
+    cursor: none;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.5s;
+  }
+  .btn:hover::before { left: 100%; }
+  .btn:hover {
+    background: transparent;
+    color: var(--rust-bright);
+    border-color: var(--rust-bright);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(200, 85, 31, 0.3);
+  }
+  .btn-outline {
+    background: transparent;
+    color: var(--sand);
+    border-color: var(--border);
+  }
+  .btn-outline:hover {
+    border-color: var(--sand);
+    color: var(--sand);
+  }
+
+  /* Пульсация CTA */
+  .btn-pulse {
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(200, 85, 31, 0.5); }
+    50% { box-shadow: 0 0 0 15px rgba(200, 85, 31, 0); }
+  }
+
+  /* Hero */
+  .hero {
+    min-height: 90vh;
+    display: flex;
+    align-items: center;
+    padding: 80px 0;
+    position: relative;
+  }
+
+  .hero-content { max-width: 720px; }
+
+  .hero-tag {
+    display: inline-block;
+    padding: 6px 14px;
+    background: rgba(200, 85, 31, 0.15);
+    border: 1px solid var(--rust);
+    color: var(--rust-bright);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    opacity: 0;
+    animation: fadeInUp 0.8s 0.2s forwards;
+  }
+  .hero-tag::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--rust-bright);
+    border-radius: 50%;
+    margin-right: 8px;
+    animation: blink 1.5s infinite;
+    vertical-align: middle;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .hero h1 {
+    font-size: clamp(48px, 8vw, 96px);
+    line-height: 0.95;
+    letter-spacing: -2px;
+    margin-bottom: 24px;
+    color: var(--sand);
+    opacity: 0;
+    animation: fadeInUp 0.8s 0.4s forwards;
+  }
+  .hero h1 .accent {
+    color: var(--rust-bright);
+    text-shadow: 0 0 40px rgba(230, 126, 34, 0.4);
+    display: inline-block;
+    position: relative;
+  }
+
+  /* Glitch-эффект */
+  .glitch {
+    position: relative;
+    animation: glitchShake 6s infinite;
+  }
+  .glitch::before,
+  .glitch::after {
+    content: attr(data-text);
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .glitch::before {
+    color: var(--red);
+    animation: glitchTop 6s infinite;
+    clip-path: polygon(0 0, 100% 0, 100% 33%, 0 33%);
+  }
+  .glitch::after {
+    color: var(--blue);
+    animation: glitchBottom 6s infinite;
+    clip-path: polygon(0 66%, 100% 66%, 100% 100%, 0 100%);
+  }
+  @keyframes glitchShake {
+    0%, 92%, 100% { transform: translate(0); }
+    93% { transform: translate(-2px, 1px); }
+    94% { transform: translate(2px, -1px); }
+    95% { transform: translate(-1px, -1px); }
+    96% { transform: translate(1px, 1px); }
+  }
+  @keyframes glitchTop {
+    0%, 92%, 100% { opacity: 0; transform: translate(0); }
+    93% { opacity: 0.8; transform: translate(-3px, -2px); }
+    94% { opacity: 0.8; transform: translate(3px, 2px); }
+    95% { opacity: 0; transform: translate(0); }
+  }
+  @keyframes glitchBottom {
+    0%, 92%, 100% { opacity: 0; transform: translate(0); }
+    93% { opacity: 0.8; transform: translate(3px, 2px); }
+    94% { opacity: 0.8; transform: translate(-3px, -2px); }
+    95% { opacity: 0; transform: translate(0); }
+  }
+
+  .hero p {
+    font-size: 18px;
+    color: var(--muted);
+    margin-bottom: 40px;
+    max-width: 560px;
+    opacity: 0;
+    animation: fadeInUp 0.8s 0.6s forwards;
+  }
+
+  .hero-actions {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    opacity: 0;
+    animation: fadeInUp 0.8s 0.8s forwards;
+  }
+
+  .hero-stats {
+    display: flex;
+    gap: 40px;
+    margin-top: 60px;
+    padding-top: 40px;
+    border-top: 1px solid var(--border);
+    opacity: 0;
+    animation: fadeInUp 0.8s 1s forwards;
+  }
+  .stat-num {
+    font-size: 32px;
+    color: var(--rust-bright);
+    font-weight: bold;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Секции с появлением */
+  section {
+    padding: 100px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-size: 14px;
+    color: var(--rust-bright);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    margin-bottom: 16px;
+  }
+  .section-heading {
+    font-size: clamp(32px, 5vw, 48px);
+    margin-bottom: 60px;
+    letter-spacing: -1px;
+  }
+
+  /* Reveal-анимация */
+  .reveal {
+    opacity: 0;
+    transform: translateY(40px);
+    transition: opacity 0.8s ease, transform 0.8s ease;
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .reveal-delay-1 { transition-delay: 0.1s; }
+  .reveal-delay-2 { transition-delay: 0.2s; }
+  .reveal-delay-3 { transition-delay: 0.3s; }
+  .reveal-delay-4 { transition-delay: 0.4s; }
+  .reveal-delay-5 { transition-delay: 0.5s; }
+
+  /* Фичи */
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 24px;
+  }
+
+  .feature {
+    padding: 32px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .feature::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 3px;
+    background: var(--rust);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s;
+  }
+  .feature:hover {
+    border-color: var(--rust);
+    transform: translateY(-4px);
+    box-shadow: 0 10px 30px rgba(200, 85, 31, 0.15);
+  }
+  .feature:hover::before { transform: scaleX(1); }
+  .feature:hover .feature-icon {
+    transform: scale(1.2) rotate(-5deg);
+  }
+
+  .feature-icon {
+    font-size: 40px;
+    margin-bottom: 20px;
+    transition: transform 0.3s;
+    display: inline-block;
+  }
+  .feature h3 {
+    font-size: 20px;
+    margin-bottom: 12px;
+    color: var(--sand);
+  }
+  .feature p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  /* Карты */
+  .maps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+  }
+
+  .map-card {
+    aspect-ratio: 16 / 10;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+    cursor: none;
+    transition: all 0.4s;
+  }
+  .map-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(200, 85, 31, 0.2));
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .map-card::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    background: radial-gradient(circle, rgba(230, 126, 34, 0.3), transparent 70%);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+    z-index: 0;
+  }
+  .map-card:hover {
+    border-color: var(--rust-bright);
+    transform: scale(1.02);
+  }
+  .map-card:hover::after { opacity: 1; }
+  .map-card:hover::before { width: 400px; height: 400px; }
+  .map-card:hover .map-emoji {
+    transform: scale(1.1) rotate(5deg);
+  }
+
+  .map-emoji {
+    font-size: 64px;
+    filter: grayscale(0.3);
+    transition: transform 0.4s;
+    position: relative;
+    z-index: 1;
+  }
+  .map-info {
+    position: relative;
+    z-index: 1;
+  }
+  .map-info h3 {
+    font-size: 24px;
+    margin-bottom: 8px;
+  }
+  .map-info p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .map-tag {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    padding: 4px 10px;
+    background: rgba(200, 85, 31, 0.2);
+    border: 1px solid var(--rust);
+    font-size: 11px;
+    color: var(--rust-bright);
+    letter-spacing: 1px;
+    z-index: 1;
+  }
+
+  /* Управление */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    transition: all 0.2s;
+  }
+  .control:hover {
+    border-color: var(--rust);
+    transform: translateX(4px);
+  }
+  .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    padding: 8px 12px;
+    background: #000;
+    border: 1px solid var(--rust);
+    color: var(--rust-bright);
+    font-weight: bold;
+    font-size: 14px;
+    border-radius: 4px;
+    box-shadow: 0 2px 0 var(--rust);
+    transition: all 0.2s;
+  }
+  .control:hover .key {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 0 var(--rust);
+  }
+  .control-text {
+    color: var(--sand);
+    font-size: 14px;
+  }
+
+  /* CTA */
+  .cta {
+    text-align: center;
+    padding: 120px 0;
+    background: linear-gradient(180deg, transparent, rgba(200, 85, 31, 0.08));
+    border-top: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .cta::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(230, 126, 34, 0.1), transparent 60%);
+    animation: ctaPulse 4s infinite;
+  }
+  @keyframes ctaPulse {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.2); opacity: 0.8; }
+  }
+  .cta h2 {
+    font-size: clamp(36px, 6vw, 64px);
+    margin-bottom: 24px;
+    letter-spacing: -1px;
+    position: relative;
+  }
+  .cta p {
+    color: var(--muted);
+    font-size: 18px;
+    margin-bottom: 40px;
+    position: relative;
+  }
+  .cta .btn { position: relative; }
+
+  /* Футер */
+  footer {
+    padding: 40px 0;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  footer a {
+    color: var(--rust-bright);
+    text-decoration: none;
+  }
+
+  /* Сканлайн-эффект */
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.08) 3px,
+      rgba(0, 0, 0, 0) 4px
+    );
+    opacity: 0.3;
+  }
+
+  @media (max-width: 640px) {
+    .nav-links { display: none; }
+    .hero-stats { gap: 20px; flex-wrap: wrap; }
+    section { padding: 60px 0; }
+    body { cursor: auto; }
+    .cursor-glow, .cursor-dot { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scroll-progress" id="scrollProgress"></div>
+<div class="cursor-glow" id="cursorGlow"></div>
+<div class="cursor-dot" id="cursorDot"></div>
+<canvas id="dust"></canvas>
+<div class="scanlines"></div>
+
+<header>
+  <div class="container nav">
+    <div class="logo">RUST<span>:</span>ПУСТОШЬ</div>
+    <ul class="nav-links">
+      <li><a href="#features">Особенности</a></li>
+      <li><a href="#maps">Карты</a></li>
+      <li><a href="#controls">Управление</a></li>
+      <li><a href="#play">Играть</a></li>
+    </ul>
+    <a href="#play" class="btn">Играть</a>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="container hero-content">
+    <span class="hero-tag">● Онлайн-шутер на выживание</span>
+    <h1>
+      ВЫЖИВАЙ.<br>
+      СТРЕЛЯЙ.<br>
+      <span class="accent glitch" data-text="ПОБЕЖДАЙ.">ПОБЕЖДАЙ.</span>
+    </h1>
+    <p>Браузерный шутер в стиле RUST. Три уникальные карты, AK-47, нож-бабочка, шприцы и онлайн-бои с друзьями через MQTT. Забирай лут, открывай скины, поднимайся в рейтинге.</p>
+    <div class="hero-actions">
+      <a href="#play" class="btn btn-pulse">▶ Начать игру</a>
+      <a href="#features" class="btn btn-outline">Узнать больше</a>
+    </div>
+    <div class="hero-stats">
+      <div>
+        <div class="stat-num" data-count="3">0</div>
+        <div class="stat-label">Карты</div>
+      </div>
+      <div>
+        <div class="stat-num" data-count="2">0</div>
+        <div class="stat-label">Оружия</div>
+      </div>
+      <div>
+        <div class="stat-num">∞</div>
+        <div class="stat-label">Скинов</div>
+      </div>
+      <div>
+        <div class="stat-num" data-count="60">0</div>
+        <div class="stat-label">FPS</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="container">
+    <div class="section-title reveal">// Особенности</div>
+    <h2 class="section-heading reveal">Что тебя ждёт в пустоши</h2>
+    <div class="features-grid">
+      <div class="feature reveal reveal-delay-1">
+        <div class="feature-icon">🔫</div>
+        <h3>AK-47 «Калаш»</h3>
+        <p>Легендарный автомат на 30 патронов. Перезарядка, отдача, точность — всё как в настоящем шутере.</p>
+      </div>
+      <div class="feature reveal reveal-delay-2">
+        <div class="feature-icon">🗡️</div>
+        <h3>Нож-бабочка</h3>
+        <p>Ближний бой для тех, кто не боится подойти вплотную. Красивая анимация и смертельные удары.</p>
+      </div>
+      <div class="feature reveal reveal-delay-3">
+        <div class="feature-icon">💉</div>
+        <h3>Шприцы</h3>
+        <p>Восстанавливай здоровье и броню прямо в бою. Тактический ресурс, который решает исход схватки.</p>
+      </div>
+      <div class="feature reveal reveal-delay-1">
+        <div class="feature-icon">🌐</div>
+        <h3>Онлайн через MQTT</h3>
+        <p>Играй с друзьями в реальном времени. Создавай комнаты по коду, выбирай команду 🔴 или 🔵.</p>
+      </div>
+      <div class="feature reveal reveal-delay-2">
+        <div class="feature-icon">🎨</div>
+        <h3>Скины и магазин</h3>
+        <p>Зарабатывай монеты за убийства и победы. Открывай скины для AK-47 и шприцев.</p>
+      </div>
+      <div class="feature reveal reveal-delay-3">
+        <div class="feature-icon">📊</div>
+        <h3>Статистика</h3>
+        <p>Убийства, смерти, K/D, точность, победы — вся твоя боевая история в одном месте.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="maps">
+  <div class="container">
+    <div class="section-title reveal">// Локации</div>
+    <h2 class="section-heading reveal">Три карты — три стиля боя</h2>
+    <div class="maps-grid">
+      <div class="map-card reveal reveal-delay-1">
+        <div class="map-tag">ЛЕС / ХОЛМЫ</div>
+        <div class="map-emoji">🌲</div>
+        <div class="map-info">
+          <h3>Пустошь</h3>
+          <p>Классическая локация с лесом и холмами. Идеально для засад и дальних перестрелок.</p>
+        </div>
+      </div>
+      <div class="map-card reveal reveal-delay-2">
+        <div class="map-tag">ИНДУСТРИЯ</div>
+        <div class="map-emoji">🏭</div>
+        <div class="map-info">
+          <h3>Завод</h3>
+          <p>Бетонный цех с узкими коридорами. Ближний бой, шум шагов, каждое решение — последнее.</p>
+        </div>
+      </div>
+      <div class="map-card reveal reveal-delay-3">
+        <div class="map-tag">СКАЛЫ</div>
+        <div class="map-emoji">🏜️</div>
+        <div class="map-info">
+          <h3>Каньон</h3>
+          <p>Скалы и ущелья. Вертикальный геймплей, снайперские позиции и неожиданные фланги.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="controls">
+  <div class="container">
+    <div class="section-title reveal">// Управление</div>
+    <h2 class="section-heading reveal">Клавиатура и мышь</h2>
+    <div class="controls">
+      <div class="control reveal reveal-delay-1"><span class="key">W A S D</span><span class="control-text">Передвижение</span></div>
+      <div class="control reveal reveal-delay-2"><span class="key">Shift</span><span class="control-text">Бег</span></div>
+      <div class="control reveal reveal-delay-3"><span class="key">Space</span><span class="control-text">Прыжок</span></div>
+      <div class="control reveal reveal-delay-1"><span class="key">Ctrl</span><span class="control-text">Присед</span></div>
+      <div class="control reveal reveal-delay-2"><span class="key">ЛКМ</span><span class="control-text">Огонь / удар</span></div>
+      <div class="control reveal reveal-delay-3"><span class="key">1</span><span class="control-text">AK-47</span></div>
+      <div class="control reveal reveal-delay-1"><span class="key">3</span><span class="control-text">Нож</span></div>
+      <div class="control reveal reveal-delay-2"><span class="key">R</span><span class="control-text">Перезарядка</span></div>
+      <div class="control reveal reveal-delay-3"><span class="key">Q</span><span class="control-text">Шприц</span></div>
+      <div class="control reveal reveal-delay-1"><span class="key">F</span><span class="control-text">Открыть ящик</span></div>
+      <div class="control reveal reveal-delay-2"><span class="key">T</span><span class="control-text">Чат</span></div>
+      <div class="control reveal reveal-delay-3"><span class="key">ESC</span><span class="control-text">Пауза</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="play" class="cta">
+  <div class="container">
+    <h2 class="reveal">Готов войти в <span style="color: var(--rust-bright)">Пустошь</span>?</h2>
+    <p class="reveal">Открой игру в браузере. Без установок. Без регистраций.</p>
+    <a href="rust.html" class="btn btn-pulse reveal">▶ Запустить игру</a>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>RUST: Пустошь © 2026 · Сделано с ❤️ и <a href="#">HTML</a> · FPS 60</p>
+  </div>
+</footer>
+
+<script>
+  // ===== Курсор-фонарик =====
+  const glow = document.getElementById('cursorGlow');
+  const dot = document.getElementById('cursorDot');
+  let mouseX = 0, mouseY = 0;
+  let glowX = 0, glowY = 0;
+
+  document.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    dot.style.left = mouseX + 'px';
+    dot.style.top = mouseY + 'px';
+  });
+
+  function animateCursor() {
+    glowX += (mouseX - glowX) * 0.1;
+    glowY += (mouseY - glowY) * 0.1;
+    glow.style.left = glowX + 'px';
+    glow.style.top = glowY + 'px';
+    requestAnimationFrame(animateCursor);
+  }
+  animateCursor();
+
+  // ===== Прогресс-бар прокрутки =====
+  const progressBar = document.getElementById('scrollProgress');
+  window.addEventListener('scroll', () => {
+    const scrolled = (window.scrollY / (document.documentElement.scrollHeight - window.innerHeight)) * 100;
+    progressBar.style.width = scrolled + '%';
+  });
+
+  // ===== Reveal при скролле =====
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+      }
+    });
+  }, { threshold: 0.15 });
+
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+  // ===== Анимированные счётчики =====
+  const counters = document.querySelectorAll('[data-count]');
+  const counterObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const el = entry.target;
+        const target = parseInt(el.dataset.count);
+        let current = 0;
+        const step = Math.max(1, Math.ceil(target / 30));
+        const timer = setInterval(() => {
+          current += step;
+          if (current >= target) {
+            current = target;
+            clearInterval(timer);
+          }
+          el.textContent = current;
+        }, 40);
+        counterObserver.unobserve(el);
+      }
+    });
+  }, { threshold: 0.5 });
+  counters.forEach(c => counterObserver.observe(c));
+
+  // ===== Пыль (частицы) =====
+  const canvas = document.getElementById('dust');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  function createParticles() {
+    particles = [];
+    const count = Math.floor(window.innerWidth / 20);
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 1.5 + 0.3,
+        speedX: (Math.random() - 0.5) * 0.3,
+        speedY: Math.random() * 0.2 + 0.1,
+        opacity: Math.random() * 0.5 + 0.2
+      });
+    }
+  }
+  createParticles();
+  window.addEventListener('resize', createParticles);
+
+  function animateParticles() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach(p => {
+      p.x += p.speedX;
+      p.y += p.speedY;
+      if (p.y > canvas.height) p.y = -10;
+      if (p.x > canvas.width) p.x = 0;
+      if (p.x < 0) p.x = canvas.width;
+      ctx.fillStyle = `rgba(230, 126, 34, ${p.opacity})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    requestAnimationFrame(animateParticles);
+  }
+  animateParticles();
+
+  // ===== Параллакс-эффект на hero =====
+  const hero = document.querySelector('.hero h1');
+  window.addEventListener('scroll', () => {
+    const scrolled = window.scrollY;
+    if (scrolled < window.innerHeight) {
+      hero.style.transform = `translateY(${scrolled * 0.3}px)`;
+      hero.style.opacity = 1 - scrolled / window.innerHeight;
+    }
+  });
+</script>
+
+</body>
+</html>
